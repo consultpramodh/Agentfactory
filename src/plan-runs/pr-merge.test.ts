@@ -142,4 +142,25 @@ describe("createPrMergeChecker", () => {
 		await eager(url);
 		expect(unthrottled).toBe(2);
 	});
+
+	test("fresh: true bypasses the throttle", async () => {
+		let calls = 0;
+		const checker = createPrMergeChecker({
+			token: "tok",
+			check: async () => {
+				calls += 1;
+				return calls === 1
+					? { kind: "open" }
+					: { kind: "merged", mergedAt: "2026-05-17T00:00:00.000Z" };
+			},
+			retryDelayMs: 0,
+			minIntervalMs: 60_000,
+			now: () => 0,
+		});
+		const url = "https://github.com/o/r/pull/5";
+		expect((await checker(url)).kind).toBe("open");
+		expect((await checker(url)).kind).toBe("open");
+		expect((await checker(url, { fresh: true })).kind).toBe("merged");
+		expect(calls).toBe(2);
+	});
 });

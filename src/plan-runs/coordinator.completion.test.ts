@@ -40,6 +40,43 @@ describe("advancePlanRun — completion phase", () => {
 		expect(h.events.some((e) => e.kind === "plan_run.waiting_for_merge")).toBe(true);
 	});
 
+	test("pr_open past merge budget re-checks fresh before failing: a cached open never fails a merged PR", async () => {
+		await h.repos.planRuns.transitionTo(h.planRun.id, "running", { startedAt: NOW.toISOString() });
+		const runId = await h.makeRun("warren-a");
+		await h.repos.runs.markRunning(runId, NOW);
+		await h.repos.runs.finalize(runId, "succeeded", NOW);
+		await h.repos.runs.setPrUrl(runId, "https://github.com/x/y/pull/42");
+		await h.repos.planRuns.updateChild({
+			planRunId: h.planRun.id,
+			seq: 1,
+			patch: { runId, state: "pr_open", startedAt: NOW.toISOString() },
+		});
+		const planRun = await h.repos.planRuns.require(h.planRun.id);
+		const later = new Date(NOW.getTime() + 60 * 60 * 1000);
+		const fresh: boolean[] = [];
+		await advancePlanRun({
+			planRun,
+			repos: h.repos,
+			showSeed: h.showSeedStub("open"),
+			// Throttled checker: stale `open` unless asked for a fresh look.
+			checkPrMerged: async (_url, opts) => {
+				fresh.push(opts?.fresh === true);
+				return opts?.fresh === true
+					? { kind: "merged", mergedAt: later.toISOString() }
+					: { kind: "open" };
+			},
+			spawn: h.spawnStub(() => "unused"),
+			emit: h.emit,
+			now: () => later,
+		});
+		expect(fresh).toEqual([false, true]);
+		const children = await h.repos.planRuns.listChildren(h.planRun.id);
+		expect(children.find((c) => c.seq === 1)?.state).toBe("merged");
+		expect((await h.repos.planRuns.require(h.planRun.id)).failureReason).not.toBe(
+			"child_pr_merge_timeout",
+		);
+	});
+
 	test("pr_open + open poll past merge budget → plan_failed child_pr_merge_timeout (warren-3937)", async () => {
 		await h.repos.planRuns.transitionTo(h.planRun.id, "running", { startedAt: NOW.toISOString() });
 		const runId = await h.makeRun("warren-a");

@@ -361,7 +361,12 @@ async function pollMergeState(
 	if (effectivePrUrl === null) {
 		return { kind: "result", result: { kind: "noop", reason: `pr_open_without_pr_url:${run.id}` } };
 	}
-	const polled = await checkPrMerged(effectivePrUrl);
+	let polled = await checkPrMerged(effectivePrUrl);
+	// The checker may answer `open` from its throttle cache; never fail on the
+	// deadline without a fresh look, or a just-merged PR would fail the child.
+	if (polled.kind === "open" && mergeDeadlineExceeded(run.endedAt, now, input.mergeTimeoutMs)) {
+		polled = await checkPrMerged(effectivePrUrl, { fresh: true });
+	}
 	if (polled.kind === "merged") {
 		await repos.planRuns.updateChild({
 			planRunId: planRun.id,

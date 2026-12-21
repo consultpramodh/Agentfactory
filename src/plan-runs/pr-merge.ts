@@ -33,7 +33,15 @@ import {
 } from "../runs/pr.ts";
 import { DEFAULT_PLAN_RUN_MERGE_POLL_MS } from "./config.ts";
 
-export type PrMergeChecker = (prUrl: string) => Promise<CheckPrMergedResult>;
+/**
+ * `fresh: true` bypasses the min-interval throttle. Callers pass it before a
+ * terminal decision (the merge-wait deadline) so a cached `open` can never
+ * fail a PR that merged since the last real check.
+ */
+export type PrMergeChecker = (
+	prUrl: string,
+	opts?: { readonly fresh?: boolean },
+) => Promise<CheckPrMergedResult>;
 
 export interface CreatePrMergeCheckerInput {
 	readonly token: string;
@@ -67,9 +75,14 @@ export function createPrMergeChecker(input: CreatePrMergeCheckerInput): PrMergeC
 	const now = input.now ?? Date.now;
 	const lastOpenAt = new Map<string, number>();
 
-	return async function poll(prUrl: string): Promise<CheckPrMergedResult> {
+	return async function poll(prUrl, opts): Promise<CheckPrMergedResult> {
 		const seenOpenAt = lastOpenAt.get(prUrl);
-		if (minIntervalMs > 0 && seenOpenAt !== undefined && now() - seenOpenAt < minIntervalMs) {
+		const throttled =
+			opts?.fresh !== true &&
+			minIntervalMs > 0 &&
+			seenOpenAt !== undefined &&
+			now() - seenOpenAt < minIntervalMs;
+		if (throttled) {
 			return { kind: "open" };
 		}
 		const result = await pollGitHub(prUrl);
