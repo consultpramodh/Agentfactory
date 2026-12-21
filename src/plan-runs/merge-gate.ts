@@ -92,7 +92,12 @@ export async function checkParentRunMerged(input: {
 		});
 	}
 
-	const polled = await checkPrMerged(parentRun.prUrl);
+	let polled = await checkPrMerged(parentRun.prUrl);
+	// The checker may answer `open` from its throttle cache; never fail on the
+	// deadline without a fresh look, or a just-merged PR would fail the plan.
+	if (polled.kind === "open" && mergeDeadlineExceeded(parentRun.endedAt, now, mergeTimeoutMs)) {
+		polled = await checkPrMerged(parentRun.prUrl, { fresh: true });
+	}
 	if (polled.kind === "merged") return null;
 	if (polled.kind === "open") {
 		// warren-3937: an open-but-unmergeable parent PR (failing required

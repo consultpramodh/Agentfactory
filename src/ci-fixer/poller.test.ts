@@ -190,4 +190,31 @@ describe("pollProjectCiFixer", () => {
 		expect(spawnCalls).toHaveLength(1);
 		expect(spawnCalls[0]?.parentRunId).toBe("run_a");
 	});
+
+	test("skips max_retries / cooldown PRs without calling GitHub", async () => {
+		let fetches = 0;
+		const countingFetch = (async () => {
+			fetches += 1;
+			return new Response(JSON.stringify({ check_runs: FAILING }), { status: 200 });
+		}) as unknown as typeof fetch;
+
+		const exhausted = harness({
+			fetch: countingFetch,
+			history: async () => ({ attempts: 2, lastAttemptAt: null }),
+		});
+		expect((await pollProjectCiFixer(exhausted.input))[0]).toMatchObject({
+			kind: "skipped",
+			reason: "max_retries",
+		});
+
+		const cooling = harness({
+			fetch: countingFetch,
+			history: async () => ({ attempts: 1, lastAttemptAt: "2026-05-29T11:55:00.000Z" }),
+		});
+		expect((await pollProjectCiFixer(cooling.input))[0]).toMatchObject({
+			kind: "skipped",
+			reason: "cooldown",
+		});
+		expect(fetches).toBe(0);
+	});
 });

@@ -41,6 +41,12 @@ export const DEFAULT_CI_FIXER_MAX_RETRIES = 2;
 export const DEFAULT_CI_FIXER_COOLDOWN_MINUTES = 10;
 export const DEFAULT_CI_FIXER_LOG_TAIL_LINES = 200;
 export const DEFAULT_CI_FIXER_ROLE = "pr-fixer";
+/**
+ * API-budget default: only PRs opened in the last 72h are polled. Without
+ * a window every PR warren ever opened (merged ones included) was re-read
+ * on every scheduler tick. `0` disables the window.
+ */
+export const DEFAULT_CI_FIXER_MAX_PR_AGE_HOURS = 72;
 
 export const CiFixerConfigSchema = z
 	.object({
@@ -53,6 +59,9 @@ export const CiFixerConfigSchema = z
 			DEFAULT_CI_FIXER_LOG_TAIL_LINES,
 		),
 		role: RoleNameSchema.default(DEFAULT_CI_FIXER_ROLE),
+		maxPrAgeHours: boundedInt("ciFixer.maxPrAgeHours", 0, 8_760).default(
+			DEFAULT_CI_FIXER_MAX_PR_AGE_HOURS,
+		),
 	})
 	.strict();
 

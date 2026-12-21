@@ -309,7 +309,6 @@ describe("runTick", () => {
 		});
 		await repos.runs.markRunning(opener.id, NOW);
 		await repos.runs.setPrUrl(opener.id, "https://github.com/x/y/pull/9");
-
 		const failingFetch = (async () =>
 			new Response(
 				JSON.stringify({
@@ -331,6 +330,7 @@ describe("runTick", () => {
 						cooldownMinutes: 10,
 						logTailLines: 200,
 						role: "pr-fixer",
+						maxPrAgeHours: 0,
 					},
 				},
 				prTemplate: null,

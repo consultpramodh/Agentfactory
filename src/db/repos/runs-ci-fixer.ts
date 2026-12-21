@@ -17,12 +17,14 @@ import type { DrizzleAdapter } from "./drizzle-adapter.ts";
  * (targetBranch override) and inherit the same `pr_url`, so de-duping to the
  * oldest keeps the head ref stable. Ordered most-recent-PR-first and capped
  * so a project with a long PR history doesn't fan out into an unbounded
- * number of GitHub calls per tick.
+ * number of GitHub calls per tick. `openedSince` (ISO) further limits the
+ * set to PRs opened on or after that instant (`ciFixer.maxPrAgeHours`).
  */
 export async function listPrCandidatesByProject(
 	adapter: DrizzleAdapter,
 	projectId: string,
 	limit = 25,
+	openedSince?: string,
 ): Promise<{ runId: string; prUrl: string }[]> {
 	const db = adapter.drizzle as SqliteDrizzleDb;
 	const runs = adapter.schema.runs;
@@ -43,7 +45,17 @@ export async function listPrCandidatesByProject(
 			openerByUrl.set(r.prUrl, r.id);
 		}
 	}
-	const candidates = [...openerByUrl].map(([prUrl, runId]) => ({ runId, prUrl }));
+	// API-budget window: drop PRs whose opener started before `openedSince`.
+	// Filtered on the opener (oldest run per URL) so a recent fixer run on an
+	// old PR does not pull it back into the poll set.
+	const openerStartedAt = new Map(rows.map((r) => [r.id, r.startedAt]));
+	const candidates = [...openerByUrl]
+		.filter(([, runId]) => {
+			if (openedSince === undefined) return true;
+			const started = openerStartedAt.get(runId) ?? null;
+			return started !== null && started >= openedSince;
+		})
+		.map(([prUrl, runId]) => ({ runId, prUrl }));
 	// Most-recent PR first: the opener map preserves oldest-opener insertion
 	// order (asc startedAt), so reverse to surface the freshest PRs, then cap.
 	candidates.reverse();

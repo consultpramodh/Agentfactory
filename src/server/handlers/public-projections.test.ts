@@ -155,8 +155,10 @@ describe("public projections over the wire (warren-4f6c)", () => {
 			trigger: "manual",
 			seedId: "warren-4f6c",
 		});
-		await repos.runs.markRunning(run.id, new Date("2026-07-01T00:00:00.000Z"));
-		await repos.runs.finalize(run.id, "succeeded", new Date("2026-07-01T00:05:00.000Z"), null);
+		// Relative to now: a fixed date ages out of the analytics window.
+		const startedAt = new Date(Date.now() - 60 * 60 * 1000);
+		await repos.runs.markRunning(run.id, startedAt);
+		await repos.runs.finalize(run.id, "succeeded", new Date(startedAt.getTime() + 300_000), null);
 		await repos.runs.attachStats(run.id, {
 			costUsd: 1.25,
 			tokensInput: 100,

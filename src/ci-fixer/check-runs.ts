@@ -25,6 +25,8 @@
  * fetch the job log or fall back to the details URL for third-party CI.
  */
 
+import { conditionalGetJson, type EtagCache } from "../runs/github-etag.ts";
+
 const GITHUB_API_BASE = "https://api.github.com";
 const USER_AGENT = "warren-ci-fixer";
 
@@ -52,6 +54,8 @@ export interface FetchCheckRunsInput {
 	readonly ref: string;
 	readonly token: string;
 	readonly fetch?: typeof fetch;
+	/** ETag cache override; defaults to the process-wide `githubEtagCache`. */
+	readonly cache?: EtagCache;
 }
 
 export type FetchCheckRunsResult =
@@ -71,27 +75,26 @@ export async function fetchCheckRuns(input: FetchCheckRunsInput): Promise<FetchC
 	const ref = encodeURIComponent(input.ref);
 	const url = `${GITHUB_API_BASE}/repos/${input.owner}/${input.repo}/commits/${ref}/check-runs?per_page=100`;
 
-	let res: Response;
-	try {
-		res = await fetchImpl(url, { method: "GET", headers: buildHeaders(input.token) });
-	} catch (err) {
-		return {
-			kind: "http_error",
-			status: 0,
-			message: err instanceof Error ? err.message : String(err),
-		};
-	}
-
-	if (res.status !== 200) {
-		const text = await readText(res);
+	// Conditional GET (ETag): an unchanged ref answers 304, which GitHub does
+	// not bill against the rate limit — the steady-state poll costs nothing.
+	const res = await conditionalGetJson({
+		url,
+		headers: buildHeaders(input.token),
+		fetch: fetchImpl,
+		...(input.cache !== undefined ? { cache: input.cache } : {}),
+	});
+	if (!res.ok) {
 		return {
 			kind: "http_error",
 			status: res.status,
-			message: `GET /check-runs returned ${res.status}: ${truncate(text, 500)}`,
+			message:
+				res.status === 0
+					? res.text
+					: `GET /check-runs returned ${res.status}: ${truncate(res.text, 500)}`,
 		};
 	}
 
-	const body = (await readJson(res)) as { check_runs?: unknown } | null;
+	const body = res.body as { check_runs?: unknown } | null;
 	const raw = Array.isArray(body?.check_runs) ? body.check_runs : [];
 	const checkRuns = raw.map(parseCheckRun).filter((c): c is CheckRun => c !== null);
 	return { kind: "ok", checkRuns };
@@ -214,14 +217,6 @@ function buildHeaders(token: string): Record<string, string> {
 		"user-agent": USER_AGENT,
 		"x-github-api-version": "2022-11-28",
 	};
-}
-
-async function readJson(res: Response): Promise<unknown> {
-	try {
-		return await res.json();
-	} catch {
-		return null;
-	}
 }
 
 async function readText(res: Response): Promise<string> {

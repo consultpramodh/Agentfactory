@@ -11,6 +11,7 @@ import { Button } from "@/components/ui/button.tsx";
 import { Card, CardContent, CardHeader, CardTitle } from "@/components/ui/card.tsx";
 import { Spinner } from "@/components/ui/spinner.tsx";
 import { formatError } from "@/lib/format-error.ts";
+import { ACTIVE_POLL_MS } from "@/lib/poll-intervals.ts";
 import { formatTimestamp, relativeTime } from "@/lib/utils.ts";
 import { PlanRunChildTable } from "./plan-run-detail/child-table.tsx";
 import { formatCostUsd } from "./RunDetail.tsx";
@@ -26,8 +27,8 @@ export function PlanRunDetailPage() {
 		queryFn: ({ signal }) => planRunsApi.get(id, signal),
 		refetchInterval: (q) => {
 			const data = q.state.data;
-			if (!data) return 5000;
-			return isTerminalPlanRunState(data.planRun.state) ? false : 5000;
+			if (!data) return ACTIVE_POLL_MS;
+			return isTerminalPlanRunState(data.planRun.state) ? false : ACTIVE_POLL_MS;
 		},
 	});
 

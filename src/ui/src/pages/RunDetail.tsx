@@ -27,6 +27,7 @@ import { Textarea } from "@/components/ui/textarea.tsx";
 import { useCapabilities } from "@/hooks/use-capabilities.ts";
 import { useEventStream } from "@/hooks/useEventStream.ts";
 import { formatError } from "@/lib/format-error.ts";
+import { runDetailPollMs } from "@/lib/poll-intervals.ts";
 import { formatTimestamp, relativeTime } from "@/lib/utils.ts";
 import type { NewRunRouteState } from "@/pages/NewRun.tsx";
 
@@ -55,18 +56,16 @@ export function RunDetailPage() {
 	const qc = useQueryClient();
 	const navigate = useNavigate();
 
+	const streamLiveRef = useRef(false); // see runDetailPollMs
 	const run = useQuery({
 		queryKey: ["runs", id],
 		queryFn: ({ signal }) => runsApi.get(id, signal),
-		refetchInterval: (q) => {
-			const data = q.state.data;
-			if (!data) return 5000;
-			return isTerminalRunState(data.state) ? false : 3000;
-		},
+		refetchInterval: (q) => runDetailPollMs(q.state.data?.state, streamLiveRef.current),
 	});
 
 	const isTerminal = run.data !== undefined && isTerminalRunState(run.data.state);
 	const stream = useEventStream(id, !isTerminal);
+	streamLiveRef.current = stream.status === "live";
 
 	// Invalidate the run query when an event with a state-changing kind
 	// arrives. Tracked via index, not seq, so events appended out of

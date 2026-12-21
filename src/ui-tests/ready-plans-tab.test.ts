@@ -46,10 +46,10 @@ describe("PlanRuns 'Ready to dispatch' tab (pl-3fc4 step 7)", () => {
 });
 
 describe("ReadyPlansView body (pl-3fc4 step 7)", () => {
-	test("fetches projectsApi.readyPlans with a 5s refetch, gated on a project", () => {
+	test("fetches projectsApi.readyPlans on the shared list poll, gated on a project", () => {
 		expect(READY_PLANS_SOURCE).toMatch(/queryKey: \["ready-plans", projectId\]/);
 		expect(READY_PLANS_SOURCE).toMatch(/projectsApi\.readyPlans\(projectId, signal\)/);
-		expect(READY_PLANS_SOURCE).toMatch(/refetchInterval: 5000/);
+		expect(READY_PLANS_SOURCE).toMatch(/refetchInterval: LIST_POLL_MS/);
 		expect(READY_PLANS_SOURCE).toMatch(/enabled: hasProject/);
 	});
 

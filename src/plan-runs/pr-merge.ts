@@ -14,6 +14,12 @@
  *   - any other shape (`merged`, `open`, `closed_unmerged`,
  *     `missing_token`) returns immediately.
  *
+ * API-budget default (min-interval throttle): the coordinator ticks every
+ * 10s, but a PR merge is a human-paced event. An `open` answer is reused
+ * for `minIntervalMs` (default 60s, `WARREN_PLAN_RUN_MERGE_POLL_MS`) before
+ * GitHub is asked again — about 83% fewer calls per waiting child. Only
+ * `open` is reused; every other shape is re-checked next tick.
+ *
  * `parsePullRequestUrl` rejections (GHE-hosted shapes, malformed URLs)
  * surface as a synthetic `{kind:'http_error', status:0,
  * message:'unparseable...'}` so the coordinator treats them as
@@ -25,8 +31,17 @@ import {
 	checkPullRequestMerged,
 	parsePullRequestUrl,
 } from "../runs/pr.ts";
+import { DEFAULT_PLAN_RUN_MERGE_POLL_MS } from "./config.ts";
 
-export type PrMergeChecker = (prUrl: string) => Promise<CheckPrMergedResult>;
+/**
+ * `fresh: true` bypasses the min-interval throttle. Callers pass it before a
+ * terminal decision (the merge-wait deadline) so a cached `open` can never
+ * fail a PR that merged since the last real check.
+ */
+export type PrMergeChecker = (
+	prUrl: string,
+	opts?: { readonly fresh?: boolean },
+) => Promise<CheckPrMergedResult>;
 
 export interface CreatePrMergeCheckerInput {
 	readonly token: string;
@@ -39,6 +54,13 @@ export interface CreatePrMergeCheckerInput {
 	readonly check?: typeof checkPullRequestMerged;
 	/** Test seam for the delay. */
 	readonly sleep?: (ms: number) => Promise<void>;
+	/**
+	 * Reuse an `open` answer for this long before asking GitHub again.
+	 * Default {@link DEFAULT_PLAN_RUN_MERGE_POLL_MS}; `0` checks every call.
+	 */
+	readonly minIntervalMs?: number;
+	/** Clock seam for the throttle (epoch ms). */
+	readonly now?: () => number;
 }
 
 const DEFAULT_MAX_RETRIES = 2;
@@ -49,8 +71,27 @@ export function createPrMergeChecker(input: CreatePrMergeCheckerInput): PrMergeC
 	const sleep = input.sleep ?? defaultSleep;
 	const maxRetries = input.maxRetries ?? DEFAULT_MAX_RETRIES;
 	const retryDelayMs = input.retryDelayMs ?? DEFAULT_RETRY_DELAY_MS;
+	const minIntervalMs = input.minIntervalMs ?? DEFAULT_PLAN_RUN_MERGE_POLL_MS;
+	const now = input.now ?? Date.now;
+	const lastOpenAt = new Map<string, number>();
 
-	return async function poll(prUrl: string): Promise<CheckPrMergedResult> {
+	return async function poll(prUrl, opts): Promise<CheckPrMergedResult> {
+		const seenOpenAt = lastOpenAt.get(prUrl);
+		const throttled =
+			opts?.fresh !== true &&
+			minIntervalMs > 0 &&
+			seenOpenAt !== undefined &&
+			now() - seenOpenAt < minIntervalMs;
+		if (throttled) {
+			return { kind: "open" };
+		}
+		const result = await pollGitHub(prUrl);
+		if (result.kind === "open") lastOpenAt.set(prUrl, now());
+		else lastOpenAt.delete(prUrl);
+		return result;
+	};
+
+	async function pollGitHub(prUrl: string): Promise<CheckPrMergedResult> {
 		const parsed = parsePullRequestUrl(prUrl);
 		if (parsed === null) {
 			return {
@@ -76,7 +117,7 @@ export function createPrMergeChecker(input: CreatePrMergeCheckerInput): PrMergeC
 			}
 		}
 		return last ?? { kind: "http_error", status: 0, message: "no result" };
-	};
+	}
 }
 
 function isTransient(result: CheckPrMergedResult): boolean {

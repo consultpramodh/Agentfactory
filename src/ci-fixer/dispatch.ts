@@ -77,6 +77,24 @@ export function decideDispatch(input: DecideDispatchInput): DispatchDecision {
 }
 
 /**
+ * The verdict-independent half of {@link decideDispatch}: the gates that
+ * need only config + attempt history (both local). The poller runs this
+ * BEFORE asking GitHub for check-runs, so a PR that is out of retries or
+ * cooling down costs no API call (API-budget default). Returns the skip
+ * reason, or null when the PR still needs its CI verdict.
+ */
+export function preflightSkip(
+	settings: CiFixerSettings,
+	history: FixAttemptHistory,
+	now: Date,
+): "disabled" | "cooldown" | "max_retries" | null {
+	if (!settings.enabled) return "disabled";
+	if (history.attempts >= settings.maxRetries) return "max_retries";
+	if (isInCooldown(history.lastAttemptAt, settings.cooldownMinutes, now)) return "cooldown";
+	return null;
+}
+
+/**
  * True when a previous fixer ran within `cooldownMinutes` of `now`. A null
  * `lastAttemptAt` (no prior fixer) is never in cooldown. A zero cooldown
  * disables the gate entirely. A `lastAttemptAt` that doesn't parse is
