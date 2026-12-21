@@ -24,6 +24,7 @@ import {
 	TableRow,
 } from "@/components/ui/table.tsx";
 import { formatError } from "@/lib/format-error.ts";
+import { LIST_POLL_MS } from "@/lib/poll-intervals.ts";
 import { relativeTime } from "@/lib/utils.ts";
 import { formatCostUsd } from "./RunDetail.tsx";
 
@@ -93,7 +94,7 @@ export function RunsPage() {
 	const runs = useQuery({
 		queryKey: ["runs", filter, sort, dir, pageSize, offset],
 		queryFn: ({ signal }) => runsApi.list(filterApi, signal),
-		refetchInterval: 5000,
+		refetchInterval: LIST_POLL_MS,
 	});
 
 	// Click cycles: inactive → desc → asc → (back to started/desc default).

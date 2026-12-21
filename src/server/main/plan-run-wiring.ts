@@ -204,7 +204,10 @@ export function bootPlanRunCoordinatorWiring(input: PlanRunWiringInput): PlanRun
 			const project = await repos.projects.require(projectId);
 			return showSeed(seedsCli, project.localPath, seedId);
 		},
-		checkPrMerged: createPrMergeChecker({ token: autoOpenPr.token }),
+		checkPrMerged: createPrMergeChecker({
+			token: autoOpenPr.token,
+			minIntervalMs: planRunCoordinatorConfig.mergePollMs,
+		}),
 		resolveExecution: createResolveExecution(repos), // pl-fb43 step 5: per-child execution repo
 		// warren-3806: deterministic host-side seed close when a child merges.
 		closeChildSeed: createCloseChildSeed({

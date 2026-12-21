@@ -66,6 +66,28 @@ function suite(dialect: "sqlite" | "postgres"): void {
 			}
 		});
 
+		test("listPrCandidatesByProject drops PRs whose opener predates openedSince", async () => {
+			const { handle, repo, agentName, projectId } = await open();
+			try {
+				const oldOpener = await spawn(repo, agentName, projectId);
+				const recentFixer = await spawn(repo, agentName, projectId, { trigger: "ci-fixer" });
+				const newOpener = await spawn(repo, agentName, projectId);
+				await repo.markRunning(oldOpener.id, new Date("2026-01-01T00:00:00.000Z"));
+				await repo.markRunning(recentFixer.id, new Date("2026-01-09T00:00:00.000Z"));
+				await repo.markRunning(newOpener.id, new Date("2026-01-09T01:00:00.000Z"));
+				await repo.setPrUrl(oldOpener.id, "https://github.com/x/y/pull/1");
+				await repo.setPrUrl(recentFixer.id, "https://github.com/x/y/pull/1");
+				await repo.setPrUrl(newOpener.id, "https://github.com/x/y/pull/2");
+
+				// The recent fixer run on PR #1 must not pull the old PR back in.
+				expect(
+					await repo.listPrCandidatesByProject(projectId, 25, "2026-01-08T00:00:00.000Z"),
+				).toEqual([{ runId: newOpener.id, prUrl: "https://github.com/x/y/pull/2" }]);
+			} finally {
+				await handle.close();
+			}
+		});
+
 		test("fixAttemptHistoryByPrUrl counts ci-fixer runs and reports the latest completion", async () => {
 			const { handle, repo, agentName, projectId } = await open();
 			try {

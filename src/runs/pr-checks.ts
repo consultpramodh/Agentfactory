@@ -9,6 +9,8 @@
  * `../runs/pr.ts` import paths keep resolving.
  */
 
+import { conditionalGetJson, type EtagCache } from "./github-etag.ts";
+
 export const GITHUB_API_BASE = "https://api.github.com";
 const USER_AGENT = "warren-reap-pr-open";
 
@@ -78,6 +80,8 @@ export interface CheckPullRequestMergedInput {
 	readonly number: number;
 	readonly token: string;
 	readonly fetch?: typeof fetch;
+	/** ETag cache override; defaults to the process-wide `githubEtagCache`. */
+	readonly cache?: EtagCache;
 }
 
 export type CheckPrMergedResult =
@@ -103,27 +107,26 @@ export async function checkPullRequestMerged(
 	const fetchImpl = input.fetch ?? globalThis.fetch;
 	const url = `${GITHUB_API_BASE}/repos/${input.owner}/${input.repo}/pulls/${input.number}`;
 
-	let res: Response;
-	try {
-		res = await fetchImpl(url, { method: "GET", headers: buildHeaders(input.token) });
-	} catch (err) {
-		return {
-			kind: "http_error",
-			status: 0,
-			message: err instanceof Error ? err.message : String(err),
-		};
-	}
-
-	if (res.status !== 200) {
-		const text = await readText(res);
+	// Conditional GET (ETag): while the PR sits open the answer is a 304,
+	// which GitHub does not bill against the rate limit.
+	const res = await conditionalGetJson({
+		url,
+		headers: buildHeaders(input.token),
+		fetch: fetchImpl,
+		...(input.cache !== undefined ? { cache: input.cache } : {}),
+	});
+	if (!res.ok) {
 		return {
 			kind: "http_error",
 			status: res.status,
-			message: `GET /pulls/${input.number} returned ${res.status}: ${truncate(text, 500)}`,
+			message:
+				res.status === 0
+					? res.text
+					: `GET /pulls/${input.number} returned ${res.status}: ${truncate(res.text, 500)}`,
 		};
 	}
 
-	const body = (await readJson(res)) as { merged_at?: unknown; state?: unknown } | null;
+	const body = res.body as { merged_at?: unknown; state?: unknown } | null;
 	const mergedAt = typeof body?.merged_at === "string" ? body.merged_at : null;
 	if (mergedAt !== null) {
 		return { kind: "merged", mergedAt };

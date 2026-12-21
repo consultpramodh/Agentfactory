@@ -9,9 +9,10 @@
  *      `RunsRepo.listPrCandidatesByProject`), reconstruct the PR head ref
  *      from the opener run's branch (`${prefix}/${runId}` via
  *      `composeRunBranch`) — no extra GitHub round-trip to resolve the head.
- *   2. `fetchCheckRuns` + `classifyCheckRuns` decide whether CI is failing.
- *   3. `fixAttemptHistoryByPrUrl` feeds `decideDispatch`'s cooldown +
- *      max-retries gates.
+ *   2. `fixAttemptHistoryByPrUrl` feeds `preflightSkip`'s cooldown +
+ *      max-retries gates, checked BEFORE any GitHub call.
+ *   3. `fetchCheckRuns` (ETag-conditional) + `classifyCheckRuns` decide
+ *      whether CI is failing; `decideDispatch` makes the final call.
  *   4. On `dispatch`, `buildFixerPrompt` composes the prompt and the
  *      injected `spawn` seam fires a `ci-fixer` run against the PR branch,
  *      back-linked to the opener via `parentRunId`.
@@ -33,7 +34,12 @@ import {
 	fetchCheckRuns,
 	fetchJobLogTail,
 } from "./check-runs.ts";
-import { buildFixerPrompt, type CiFixerSettings, decideDispatch } from "./dispatch.ts";
+import {
+	buildFixerPrompt,
+	type CiFixerSettings,
+	decideDispatch,
+	preflightSkip,
+} from "./dispatch.ts";
 
 /** Trigger string stamped on poller-dispatched runs — the discriminator
  * `RunsRepo.fixAttemptHistoryByPrUrl` filters on to count prior attempts. */
@@ -125,6 +131,14 @@ async function pollCandidate(
 		return { kind: "error", prUrl: candidate.prUrl, reason: "unparseable PR url" };
 	}
 
+	// Local gates first: retry cap + cooldown need no GitHub call, so a PR
+	// that cannot be dispatched anyway never spends rate limit.
+	const history = await input.history(candidate.prUrl);
+	const early = preflightSkip(input.settings, history, input.now);
+	if (early !== null) {
+		return { kind: "skipped", prUrl: candidate.prUrl, reason: early };
+	}
+
 	const ref = composeRunBranch(input.branchPrefix, candidate.runId);
 	const fetched = await fetchCheckRuns({
 		owner: parsed.owner,
@@ -138,7 +152,6 @@ async function pollCandidate(
 	}
 
 	const { verdict, failures } = classifyCheckRuns(fetched.checkRuns);
-	const history = await input.history(candidate.prUrl);
 	const decision = decideDispatch({
 		settings: input.settings,
 		verdict,

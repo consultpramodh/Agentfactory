@@ -13,7 +13,12 @@
 defaultRole: pi
 defaultBranch: main
 defaultProvider: anthropic
-defaultModel: claude-opus-4-8
+# defaultModel is deliberately unset (API-budget default): a project-level
+# model outranks every agent's own tier, so pinning Opus here ran the
+# Sonnet-tier agents (pi, claude-code, sapling) on Opus too. Unset, each
+# built-in uses its tier from src/registry/builtins/model-tiers.ts. Set it
+# only to force one model for every run on this project.
+# defaultModel: claude-opus-4-8
 
 # ── Optional knobs (uncomment to set) ───────────────────────────────────
 

@@ -23,6 +23,11 @@
 import { ValidationError } from "../core/errors.ts";
 
 export const DEFAULT_PLAN_RUN_TICK_MS = 10_000;
+/**
+ * Minimum gap between GitHub merge checks for one waiting PR (API-budget
+ * default). The coordinator ticks every 10s; a merge is human-paced.
+ */
+export const DEFAULT_PLAN_RUN_MERGE_POLL_MS = 60_000;
 /** Default merge-wait budget: 30 minutes (warren-3937). */
 export const DEFAULT_PLAN_RUN_MERGE_TIMEOUT_MS = 30 * 60 * 1000;
 
@@ -31,6 +36,8 @@ export interface PlanRunCoordinatorConfig {
 	readonly disabled: boolean;
 	/** Wall-clock merge-wait budget in ms; 0 disables the timeout. */
 	readonly mergeTimeoutMs: number;
+	/** Min ms between GitHub merge checks per PR; 0 checks every tick. */
+	readonly mergePollMs: number;
 }
 
 export type EnvLike = Readonly<Record<string, string | undefined>>;
@@ -42,6 +49,7 @@ export function loadPlanRunCoordinatorConfigFromEnv(
 		tickMs: parseTickMs(env.WARREN_PLAN_RUN_TICK_MS),
 		disabled: parseBoolFlag(env.WARREN_PLAN_RUN_DISABLED),
 		mergeTimeoutMs: parseMergeTimeoutMs(env.WARREN_PLAN_RUN_MERGE_TIMEOUT_MS),
+		mergePollMs: parseMergePollMs(env.WARREN_PLAN_RUN_MERGE_POLL_MS),
 	};
 }
 
@@ -53,6 +61,20 @@ function parseMergeTimeoutMs(raw: string | undefined): number {
 			`WARREN_PLAN_RUN_MERGE_TIMEOUT_MS must be a non-negative integer, got "${raw}"`,
 			{
 				recoveryHint: `unset or set to a non-negative integer (default ${DEFAULT_PLAN_RUN_MERGE_TIMEOUT_MS}, 0 disables)`,
+			},
+		);
+	}
+	return Math.trunc(parsed);
+}
+
+function parseMergePollMs(raw: string | undefined): number {
+	if (raw === undefined || raw === "") return DEFAULT_PLAN_RUN_MERGE_POLL_MS;
+	const parsed = Number(raw);
+	if (!Number.isFinite(parsed) || parsed < 0) {
+		throw new ValidationError(
+			`WARREN_PLAN_RUN_MERGE_POLL_MS must be a non-negative integer, got "${raw}"`,
+			{
+				recoveryHint: `unset or set to a non-negative integer (default ${DEFAULT_PLAN_RUN_MERGE_POLL_MS}, 0 checks every tick)`,
 			},
 		);
 	}

@@ -15,6 +15,7 @@ import {
 	TableRow,
 } from "@/components/ui/table.tsx";
 import { formatError } from "@/lib/format-error.ts";
+import { LIST_POLL_MS } from "@/lib/poll-intervals.ts";
 
 /**
  * "Ready to dispatch" tab body (warren-ce62 / pl-3fc4 step 7).
@@ -33,7 +34,7 @@ export function ReadyPlansView({ projectId }: { projectId: string }): JSX.Elemen
 	const readyPlans = useQuery({
 		queryKey: ["ready-plans", projectId],
 		queryFn: ({ signal }) => projectsApi.readyPlans(projectId, signal),
-		refetchInterval: 5000,
+		refetchInterval: LIST_POLL_MS,
 		enabled: hasProject,
 	});
 

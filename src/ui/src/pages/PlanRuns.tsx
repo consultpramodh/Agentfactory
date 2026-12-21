@@ -30,6 +30,7 @@ import {
 import { useCapabilities } from "@/hooks/use-capabilities.ts";
 import { type Comparator, compareStrings, useClientSort } from "@/hooks/use-client-sort.ts";
 import { formatError } from "@/lib/format-error.ts";
+import { LIST_POLL_MS } from "@/lib/poll-intervals.ts";
 import { relativeTime } from "@/lib/utils.ts";
 import { formatCostUsd } from "./RunDetail.tsx";
 import { ReadyPlansView } from "./ready-plans.tsx";
@@ -75,7 +76,7 @@ export function PlanRunsPage() {
 				},
 				signal,
 			),
-		refetchInterval: 5000,
+		refetchInterval: LIST_POLL_MS,
 	});
 
 	const projects = useQuery({
@@ -271,7 +272,7 @@ function PlanRunListRow({
 	const detail = useQuery({
 		queryKey: ["plan-runs", planRunId],
 		queryFn: ({ signal }) => planRunsApi.get(planRunId, signal),
-		refetchInterval: 5000,
+		refetchInterval: LIST_POLL_MS,
 	});
 	const counts = summarizeChildren(detail.data?.children ?? []);
 	const cost = summarizeCost(detail.data?.runs ?? []);

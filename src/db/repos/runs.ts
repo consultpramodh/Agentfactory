@@ -438,8 +438,8 @@ export class RunsRepo {
 	}
 
 	/** CI-fixer queries (warren-0b75); bodies live in runs-ci-fixer.ts. */
-	listPrCandidatesByProject(projectId: string, limit = 25) {
-		return listPrCandidatesByProject(this.adapter, projectId, limit);
+	listPrCandidatesByProject(projectId: string, limit = 25, openedSince?: string) {
+		return listPrCandidatesByProject(this.adapter, projectId, limit, openedSince);
 	}
 
 	fixAttemptHistoryByPrUrl(prUrl: string) {

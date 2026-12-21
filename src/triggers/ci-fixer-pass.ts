@@ -66,7 +66,11 @@ export async function runCiFixerPass(input: RunCiFixerPassInput): Promise<void> 
 	const settings = config.defaults?.ciFixer;
 	if (settings === undefined || !settings.enabled) return;
 
-	const candidates = await repos.runs.listPrCandidatesByProject(project.id);
+	const openedSince =
+		settings.maxPrAgeHours > 0
+			? new Date(now.getTime() - settings.maxPrAgeHours * 3_600_000).toISOString()
+			: undefined;
+	const candidates = await repos.runs.listPrCandidatesByProject(project.id, 25, openedSince);
 	if (candidates.length === 0) return;
 
 	const branchPrefix = resolveRunBranchPrefix({

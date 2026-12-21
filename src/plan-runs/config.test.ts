@@ -1,6 +1,7 @@
 import { describe, expect, test } from "bun:test";
 import { ValidationError } from "../core/errors.ts";
 import {
+	DEFAULT_PLAN_RUN_MERGE_POLL_MS,
 	DEFAULT_PLAN_RUN_MERGE_TIMEOUT_MS,
 	DEFAULT_PLAN_RUN_TICK_MS,
 	loadPlanRunCoordinatorConfigFromEnv,
@@ -12,6 +13,7 @@ describe("loadPlanRunCoordinatorConfigFromEnv", () => {
 		expect(config.tickMs).toBe(DEFAULT_PLAN_RUN_TICK_MS);
 		expect(config.disabled).toBe(false);
 		expect(config.mergeTimeoutMs).toBe(DEFAULT_PLAN_RUN_MERGE_TIMEOUT_MS);
+		expect(config.mergePollMs).toBe(DEFAULT_PLAN_RUN_MERGE_POLL_MS);
 	});
 
 	test("WARREN_PLAN_RUN_DISABLED honors the standard truthy set", () => {
@@ -62,5 +64,14 @@ describe("loadPlanRunCoordinatorConfigFromEnv", () => {
 		expect(() =>
 			loadPlanRunCoordinatorConfigFromEnv({ WARREN_PLAN_RUN_MERGE_TIMEOUT_MS: "soon" }),
 		).toThrow(ValidationError);
+	});
+
+	test("WARREN_PLAN_RUN_MERGE_POLL_MS accepts 0 and positive ints, rejects garbage", () => {
+		const load = (v: string) =>
+			loadPlanRunCoordinatorConfigFromEnv({ WARREN_PLAN_RUN_MERGE_POLL_MS: v }).mergePollMs;
+		expect(load("0")).toBe(0);
+		expect(load("120000")).toBe(120000);
+		expect(() => load("-1")).toThrow(ValidationError);
+		expect(() => load("often")).toThrow(ValidationError);
 	});
 });
